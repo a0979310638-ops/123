@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>高質感薪資紀錄本</title>
+  <!-- 載入 React, ReactDOM 與 Babel -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- 載入 Google 字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Noto Sans TC', sans-serif; background: #F8F8F6; }
+    input, button { font-family: 'Noto Sans TC', sans-serif; }
+  </style>
+</head>
+<body>
+
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo } = React;
+
+    const THEMES = {
+      oat:      { name: "莫蘭迪燕麥", primary: "#C4A882", primaryLight: "#F5EFE6", primaryMid: "#D4BC9A", primaryDark: "#8B7355", accent: "#E8DDD0" },
+      rose:     { name: "霧粉玫瑰",   primary: "#D4A0A0", primaryLight: "#FBF0F0", primaryMid: "#E0B8B8", primaryDark: "#9B6060", accent: "#F2E0E0" },
+      sage:     { name: "鼠尾草綠",   primary: "#8FAF8F", primaryLight: "#EFF5EF", primaryMid: "#A8C4A8", primaryDark: "#4E724E", accent: "#D8EAD8" },
+      mist:     { name: "迷霧灰藍",   primary: "#8FA8BF", primaryLight: "#EEF3F8", primaryMid: "#A8BFD0", primaryDark: "#4A6A85", accent: "#D4E2EE" },
+      lavender: { name: "薰衣草紫",   primary: "#B0A0CC", primaryLight: "#F3F0FA", primaryMid: "#C8BADD", primaryDark: "#6A5A9A", accent: "#E2DAEE" },
+      peach:    { name: "蜜桃奶油",   primary: "#E0A898", primaryLight: "#FDF2EF", primaryMid: "#EBBCB0", primaryDark: "#A0574A", accent: "#F5DDD8" },
+      linen:    { name: "亞麻淺灰",   primary: "#A8A8A0", primaryLight: "#F5F5F3", primaryMid: "#C0C0B8", primaryDark: "#606060", accent: "#E4E4E0" },
+      mustard:  { name: "芥末古銅",   primary: "#B8943C", primaryLight: "#FAF4E5", primaryMid: "#CCA94E", primaryDark: "#7A5C14", accent: "#EEE0B8" },
+    };
+
+    const WEEKDAYS = ["日","一","二","三","四","五","六"];
+    const MONTHS = ["1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月"];
+
+    function getDaysInMonth(y, m) { return new Date(y, m + 1, 0).getDate(); }
+    function getFirstDayOfMonth(y, m) { return new Date(y, m, 1).getDay(); }
+
+    const DEFAULT_JOBS = [
+      { id: 1, name: "便利商店", hourlyRate: 183 },
+      { id: 2, name: "餐廳外場", hourlyRate: 200 },
+    ];
+
+    function Modal({ theme, title, onClose, children }) {
+      return (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.25)", zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center" }}
+          onClick={onClose}>
+          <div style={{ background: "white", borderRadius: "24px 24px 0 0", width: "100%", maxWidth: "512px", maxHeight: "85vh", overflowY: "auto", padding: "24px 20px 32px" }}
+            onClick={e => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <span style={{ color: theme.primaryDark, fontWeight: 600, fontSize: "15px" }}>{title}</span>
+              <button onClick={onClose} style={{ color: theme.primaryDark, opacity: 0.4, fontSize: "22px", lineHeight: 1, background: "none", border: "none", cursor: "pointer" }}>×</button>
+            </div>
+            {children}
+          </div>
+        </div>
+      );
+    }
+
+    function App() {
+      const today = new Date();
+      const todayStr = today.toISOString().slice(0, 10);
+
+      const [themeKey, setThemeKey] = useState("oat");
+      const [showThemePicker, setShowThemePicker] = useState(false);
+      const [tab, setTab] = useState("record");
+
+      const [jobs, setJobs] = useState(DEFAULT_JOBS);
+      const [showJobManager, setShowJobManager] = useState(false);
+      const [newJobName, setNewJobName] = useState("");
+      const [newJobRate, setNewJobRate] = useState("");
+      const [editingJobId, setEditingJobId] = useState(null);
+
+      const [recordType, setRecordType] = useState("hourly");
+      const [selectedJobId, setSelectedJobId] = useState(null);
+      const [customJobName, setCustomJobName] = useState("");
+      const [customHourlyRate, setCustomHourlyRate] = useState("");
+      const [hours, setHours] = useState("");
+      const [pieceRate, setPieceRate] = useState(10);
+      const [pieceCount, setPieceCount] = useState(0);
+      const [note, setNote] = useState("");
+      const [recordDate, setRecordDate] = useState(todayStr);
+
+      const [records, setRecords] = useState([]);
+
+      const [calYear, setCalYear] = useState(today.getFullYear());
+      const [calMonth, setCalMonth] = useState(today.getMonth());
+      const [selectedDay, setSelectedDay] = useState(null);
+
+      const [editingRecord, setEditingRecord] = useState(null);
+      const [copyingRecord, setCopyingRecord] = useState(null);
+      const [copyTargetDate, setCopyTargetDate] = useState(todayStr);
+      const [editForm, setEditForm] = useState({});
+      const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+      const theme = THEMES[themeKey];
+
+      const effectiveJobName = selectedJobId
+        ? (jobs.find(j => j.id === selectedJobId)?.name || "")
+        : customJobName || "計時工作";
+      const effectiveRate = selectedJobId
+        ? (jobs.find(j => j.id === selectedJobId)?.hourlyRate || 0)
+        : (parseFloat(customHourlyRate) || 0);
+
+      const addRecord = () => {
+        let amount = 0, description = "";
+        if (recordType === "hourly") {
+          const h = parseFloat(hours) || 0;
+          if (h <= 0 || effectiveRate <= 0) return;
+          amount = Math.round(h * effectiveRate);
+          description = `${effectiveJobName}｜${h}小時 × ${effectiveRate}元`;
+        } else {
+          const jn = selectedJobId ? (jobs.find(j=>j.id===selectedJobId)?.name||"計件") : (customJobName||"計件");
+          if (pieceCount <= 0 || pieceRate <= 0) return;
+          amount = pieceRate * pieceCount;
+          description = `${jn}｜${pieceCount}件 × ${pieceRate}元`;
+        }
+        const rec = {
+          id: Date.now(),
+          date: recordDate,
+          type: recordType,
+          jobName: recordType === "hourly" ? effectiveJobName : (selectedJobId ? (jobs.find(j=>j.id===selectedJobId)?.name||"計件") : (customJobName||"計件")),
+          amount,
+          description: note ? `${description}（${note}）` : description,
+        };
+        setRecords(prev => [rec, ...prev]);
+        setHours(""); setPieceCount(0); setNote("");
+      };
+
+      const deleteRecord = (id) => { setRecords(prev => prev.filter(r => r.id !== id)); setConfirmDeleteId(null); };
+
+      const saveEdit = () => {
+        if (!editForm.description || !editForm.amount || !editForm.date) return;
+        setRecords(prev => prev.map(r => r.id === editingRecord.id
+          ? { ...r, description: editForm.description, amount: parseInt(editForm.amount) || r.amount, date: editForm.date }
+          : r
+        ));
+        setEditingRecord(null);
+      };
+
+      const copyRecord = () => {
+        if (!copyingRecord || !copyTargetDate) return;
+        const newRec = { ...copyingRecord, id: Date.now(), date: copyTargetDate };
+        setRecords(prev => [newRec, ...prev]);
+        setCopyingRecord(null);
+      };
+
+      const addJob = () => {
+        if (!newJobName.trim() || !parseFloat(newJobRate)) return;
+        if (editingJobId) {
+          setJobs(prev => prev.map(j => j.id === editingJobId ? { ...j, name: newJobName.trim(), hourlyRate: parseFloat(newJobRate) } : j));
+          setEditingJobId(null);
+        } else {
+          setJobs(prev => [...prev, { id: Date.now(), name: newJobName.trim(), hourlyRate: parseFloat(newJobRate) }]);
+        }
+        setNewJobName(""); setNewJobRate("");
+      };
+
+      const dailyTotals = useMemo(() => {
+        const map = {};
+        records.forEach(r => { map[r.date] = (map[r.date] || 0) + r.amount; });
+        return map;
+      }, [records]);
+
+      const dailyByJob = useMemo(() => {
+        const map = {};
+        records.forEach(r => {
+          if (!map[r.date]) map[r.date] = {};
+          map[r.date][r.jobName] = (map[r.date][r.jobName] || 0) + r.amount;
+        });
+        return map;
+      }, [records]);
+
+      const monthRecords = useMemo(() => {
+        const prefix = `${calYear}-${String(calMonth + 1).padStart(2, "0")}`;
+        return records.filter(r => r.date.startsWith(prefix));
+      }, [records, calYear, calMonth]);
+
+      const monthTotal = monthRecords.reduce((s, r) => s + r.amount, 0);
+
+      function getDayText(a) { if (!a) return ""; if (a>=2000) return "#E07070"; if (a>=1000) return "#D4A373"; return "#588157"; }
+
+      const daysInMonth = getDaysInMonth(calYear, calMonth);
+      const firstDay = getFirstDayOfMonth(calYear, calMonth);
+
+      const selectedDateStr = selectedDay
+        ? `${calYear}-${String(calMonth+1).padStart(2,"0")}-${String(selectedDay).padStart(2,"0")}`
+        : null;
+      const selectedDayRecords = selectedDateStr ? records.filter(r => r.date === selectedDateStr) : [];
+      const selectedDayByJob = selectedDateStr ? (dailyByJob[selectedDateStr] || {}) : {};
+
+      const totalEarned = records.reduce((s, r) => s + r.amount, 0);
+      const totalDays = new Set(records.map(r => r.date)).size;
+
+      const jobStats = useMemo(() => {
+        const map = {};
+        records.forEach(r => { map[r.jobName] = (map[r.jobName]||0) + r.amount; });
+        return Object.entries(map).sort((a,b) => b[1]-a[1]);
+      }, [records]);
+
+      const Divider = () => <div style={{ borderTop: `1px solid ${theme.accent}`, margin: "10px 0" }} />;
+
+      const btnSm = (onClick, label, style={}) => (
+        <button onClick={onClick}
+          style={{ fontSize: "12px", padding: "4px 10px", borderRadius: "10px", border: `1px solid ${theme.accent}`, background: theme.primaryLight, color: theme.primaryDark, cursor: "pointer", ...style }}>
+          {label}
+        </button>
+      );
+
+      return (
+        <div style={{ minHeight: "100vh", paddingBottom: "40px" }}>
+          {/* Header */}
+          <div style={{ background: "white", borderBottom: `1px solid ${theme.accent}`, position: "sticky", top: 0, zIndex: 30 }}>
+            <div style={{ maxWidth: 512, margin: "0 auto", padding: "12px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div>
+                <div style={{ color: theme.primaryDark, fontSize: "10px", letterSpacing: "0.1em", opacity: 0.5 }}>SALARY TRACKER</div>
+                <div style={{ color: theme.primaryDark, fontSize: "17px", fontWeight: 600 }}>薪資紀錄本</div>
+              </div>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <button onClick={() => { setShowJobManager(!showJobManager); setShowThemePicker(false); }}
+                  style={{ background: theme.primaryLight, border: `1px solid ${theme.accent}`, color: theme.primaryDark, padding: "6px 12px", borderRadius: "16px", fontSize: "13px", fontWeight: 500, cursor: "pointer" }}>
+                  工作管理
+                </button>
+                <div style={{ position: "relative" }}>
+                  <button onClick={() => { setShowThemePicker(!showThemePicker); setShowJobManager(false); }}
+                    style={{ background: theme.primaryLight, border: `1px solid ${theme.accent}`, color: theme.primaryDark, padding: "6px 12px", borderRadius: "16px", fontSize: "13px", fontWeight: 500, cursor: "pointer", display: "flex", alignItems: "center", gap: "4px" }}>
+                    主題 <span style={{ opacity: 0.5, fontSize: "10px" }}>▾</span>
+                  </button>
+                  {showThemePicker && (
+                    <div style={{ position: "absolute", right: 0, top: "38px", background: "white", border: `1px solid ${theme.accent}`, borderRadius: "16px", overflow: "hidden", zIndex: 50, width: "160px", boxShadow: "0 8px 32px rgba(0,0,0,0.08)" }}>
+                      {Object.entries(THEMES).map(([key, t]) => (
+                        <button key={key} onClick={() => { setThemeKey(key); setShowThemePicker(false); }}
+                          style={{ width: "100%", textAlign: "left", padding: "10px 16px", fontSize: "13px", background: themeKey===key ? t.primaryLight : "transparent", color: t.primaryDark, border: "none", borderLeft: themeKey===key ? `4px solid ${t.primary}` : "4px solid transparent", cursor: "pointer" }}>
+                          {t.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+            {/* Tabs */}
+            <div style={{ maxWidth: 512, margin: "0 auto", padding: "0 16px", display: "flex", gap: "4px" }}>
+              {[["record","記錄"],["calendar","行事曆"],["stats","統計"]].map(([key, label]) => (
+                <button key={key} onClick={() => setTab(key)}
+                  style={{ background: tab===key ? theme.primary : "transparent", color: tab===key ? "white" : theme.primaryDark, borderRadius: "16px 16px 0 0", padding: "8px 16px", fontSize: "13px", fontWeight: 500, cursor: "pointer", border: "none" }}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Job Manager */}
+          {showJobManager && (
+            <div style={{ background: "white", borderBottom: `1px solid ${theme.accent}` }}>
+              <div style={{ maxWidth: 512, margin: "0 auto", padding: "16px" }}>
+                <div style={{ color: theme.primaryDark, fontSize: "11px", fontWeight: 600, opacity: 0.6, marginBottom: "10px" }}>工作分類管理</div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {jobs.map(j => (
+                    <div key={j.id} style={{ background: theme.primaryLight, borderRadius: "14px", padding: "10px 14px", display: "flex", alignItems: "center", gap: "8px" }}>
+                      <div style={{ flex: 1 }}>
+                        <span style={{ color: theme.primaryDark, fontSize: "14px", fontWeight: 500 }}>{j.name}</span>
+                        <span style={{ color: theme.primaryDark, fontSize: "12px", opacity: 0.5, marginLeft: "8px" }}>時薪 NT${j.hourlyRate}</span>
+                      </div>
+                      {btnSm(() => { setEditingJobId(j.id); setNewJobName(j.name); setNewJobRate(String(j.hourlyRate)); }, "編輯")}
+                      <button onClick={() => { setJobs(p=>p.filter(x=>x.id!==j.id)); if(selectedJobId===j.id) setSelectedJobId(null); }}
+                        style={{ color: "#F4A0A0", fontSize: "18px", background: "none", border: "none", cursor: "pointer" }}>×</button>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ background: "#FAFAFA", border: `1px solid ${theme.accent}`, borderRadius: "14px", padding: "12px", marginTop: "10px" }}>
+                  <div style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.5, marginBottom: "8px" }}>{editingJobId ? "編輯工作" : "新增工作"}</div>
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <input type="text" placeholder="工作名稱" value={newJobName} onChange={e=>setNewJobName(e.target.value)}
+                      style={{ flex: 1, border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "10px", padding: "8px 12px", fontSize: "13px", outline: "none", background:"white" }} />
+                    <input type="number" placeholder="時薪" value={newJobRate} onChange={e=>setNewJobRate(e.target.value)}
+                      style={{ width: "72px", border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "10px", padding: "8px", fontSize: "13px", outline: "none", background:"white" }} />
+                    <button onClick={addJob} style={{ background: theme.primary, color: "white", borderRadius: "10px", padding: "8px 14px", fontSize: "13px", fontWeight: 500, border: "none", cursor: "pointer" }}>
+                      {editingJobId ? "儲存" : "新增"}
+                    </button>
+                    {editingJobId && (
+                      <button onClick={() => { setEditingJobId(null); setNewJobName(""); setNewJobRate(""); }}
+                        style={{ background: theme.accent, color: theme.primaryDark, borderRadius: "10px", padding: "8px 10px", fontSize: "13px", border: "none", cursor: "pointer" }}>取消</button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div style={{ maxWidth: 512, margin: "0 auto", padding: "20px 16px", display: "flex", flexDirection: "column", gap: "16px" }}
+            onClick={() => { showThemePicker && setShowThemePicker(false); }}>
+
+            {/* RECORD TAB */}
+            {tab === "record" && (
+              <>
+                <div style={{ background: "white", borderRadius: "20px", padding: "6px", display: "flex", gap: "4px", border: `1px solid ${theme.accent}` }}>
+                  {[["hourly","計時工作"],["piece","計件工作"]].map(([key, label]) => (
+                    <button key={key} onClick={() => setRecordType(key)}
+                      style={{ flex: 1, background: recordType===key ? theme.primary : "transparent", color: recordType===key ? "white" : theme.primaryDark, borderRadius: "14px", padding: "8px", fontSize: "13px", fontWeight: 500, border: "none", cursor: "pointer" }}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div style={{ background: "white", borderRadius: "20px", padding: "16px", border: `1px solid ${theme.accent}` }}>
+                  <div style={{ color: theme.primaryDark, fontSize: "11px", fontWeight: 600, opacity: 0.6, marginBottom: "10px" }}>選擇工作</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                    {jobs.map(j => (
+                      <button key={j.id} onClick={() => { setSelectedJobId(j.id); setCustomJobName(""); setCustomHourlyRate(""); }}
+                        style={{ background: selectedJobId===j.id ? theme.primary : theme.primaryLight, color: selectedJobId===j.id ? "white" : theme.primaryDark, border: `1px solid ${selectedJobId===j.id ? theme.primary : theme.accent}`, borderRadius: "12px", padding: "6px 12px", fontSize: "13px", fontWeight: 500, cursor: "pointer" }}>
+                        {j.name} <span style={{ opacity: 0.6, fontSize: "11px" }}>{j.hourlyRate}元</span>
+                      </button>
+                    ))}
+                    <button onClick={() => setSelectedJobId(null)}
+                      style={{ background: selectedJobId===null ? theme.primary : theme.primaryLight, color: selectedJobId===null ? "white" : theme.primaryDark, border: `1px solid ${selectedJobId===null ? theme.primary : theme.accent}`, borderRadius: "12px", padding: "6px 12px", fontSize: "13px", fontWeight: 500, cursor: "pointer" }}>
+                      自訂
+                    </button>
+                  </div>
+                  {selectedJobId === null && (
+                    <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
+                      <input type="text" placeholder="工作名稱" value={customJobName} onChange={e=>setCustomJobName(e.target.value)}
+                        style={{ flex: 1, border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "10px", padding: "8px 12px", fontSize: "13px", outline: "none" }} />
+                      {recordType==="hourly" && (
+                        <input type="number" placeholder="時薪" value={customHourlyRate} onChange={e=>setCustomHourlyRate(e.target.value)}
+                          style={{ width: "72px", border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "10px", padding: "8px", fontSize: "13px", outline: "none" }} />
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ background: "white", borderRadius: "20px", padding: "16px", display: "flex", flexDirection: "column", gap: "14px", border: `1px solid ${theme.accent}` }}>
+                  {recordType === "hourly" ? (
+                    <div>
+                      <div style={{ color: theme.primaryDark, fontSize: "11px", fontWeight: 600, opacity: 0.6, marginBottom: "8px" }}>工作時數</div>
+                      <input type="number" min="0" step="0.5" placeholder="例：3.5" value={hours} onChange={e=>setHours(e.target.value)}
+                        style={{ width: "100%", border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "14px", padding: "12px", fontSize: "24px", fontWeight: 700, textAlign: "center", outline: "none" }} />
+                      {hours && effectiveRate > 0 && (
+                        <div style={{ background: theme.primaryLight, color: theme.primaryDark, borderRadius: "12px", padding: "8px 16px", fontSize: "13px", textAlign: "center", marginTop: "8px" }}>
+                          預估薪資：<strong>NT$ {Math.round((parseFloat(hours)||0) * effectiveRate).toLocaleString()}</strong>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                      <div style={{ color: theme.primaryDark, fontSize: "11px", fontWeight: 600, opacity: 0.6 }}>計件單價</div>
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        {[10,20,50].map(p => (
+                          <button key={p} onClick={() => setPieceRate(p)}
+                            style={{ flex: 1, background: pieceRate===p ? theme.primary : theme.primaryLight, color: pieceRate===p ? "white" : theme.primaryDark, border: `1px solid ${pieceRate===p ? theme.primary : theme.accent}`, borderRadius: "12px", padding: "8px", fontSize: "13px", fontWeight: 600, cursor: "pointer" }}>
+                            {p}元
+                          </button>
+                        ))}
+                        <input type="number" min="1" placeholder="自訂" value={pieceRate} onChange={e=>{ const v=parseInt(e.target.value); if(!isNaN(v)&&v>0) setPieceRate(v); }}
+                          style={{ width: "66px", border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "12px", padding: "8px", fontSize: "13px", textAlign: "center", outline: "none" }} />
+                      </div>
+                      <div>
+                        <div style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.5, marginBottom: "6px" }}>件數數量</div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                          <button onClick={() => setPieceCount(Math.max(0, pieceCount-1))}
+                            style={{ width: "50px", height: "50px", borderRadius: "14px", background: theme.primaryLight, border: `1px solid ${theme.accent}`, color: theme.primaryDark, fontSize: "20px", cursor: "pointer" }}>−</button>
+                          <input type="number" min="0" value={pieceCount} onChange={e=>{ const v=parseInt(e.target.value); setPieceCount(isNaN(v)?0:Math.max(0,v)); }}
+                            style={{ flex: 1, border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "14px", padding: "10px", fontSize: "22px", fontWeight: 700, textAlign: "center", outline: "none" }} />
+                          <button onClick={() => setPieceCount(pieceCount+1)}
+                            style={{ width: "50px", height: "50px", borderRadius: "14px", background: theme.primary, color: "white", fontSize: "20px", border: "none", cursor: "pointer" }}>+</button>
+                        </div>
+                        {pieceCount > 0 && (
+                          <div style={{ background: theme.primaryLight, color: theme.primaryDark, borderRadius: "12px", padding: "8px 16px", fontSize: "13px", textAlign: "center", marginTop: "8px" }}>
+                            預估薪資：<strong>NT$ {(pieceRate * pieceCount).toLocaleString()}</strong>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <div style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.5, marginBottom: "6px" }}>紀錄日期</div>
+                    <input type="date" value={recordDate} onChange={e=>setRecordDate(e.target.value)}
+                      style={{ width: "100%", border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "12px", padding: "10px", fontSize: "13px", outline: "none" }} />
+                  </div>
+                  <div>
+                    <div style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.5, marginBottom: "6px" }}>備註（選填）</div>
+                    <input type="text" placeholder="備註..." value={note} onChange={e=>setNote(e.target.value)}
+                      style={{ width: "100%", border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "12px", padding: "10px", fontSize: "13px", outline: "none" }} />
+                  </div>
+                  <button onClick={addRecord}
+                    style={{ background: theme.primary, color: "white", borderRadius: "16px", padding: "14px", fontSize: "15px", fontWeight: 600, border: "none", cursor: "pointer", width: "100%" }}>
+                    新增紀錄
+                  </button>
+                </div>
+
+                {/* Recent Records */}
+                {records.length > 0 && (
+                  <div style={{ background: "white", borderRadius: "20px", padding: "16px", border: `1px solid ${theme.accent}` }}>
+                    <div style={{ color: theme.primaryDark, fontSize: "11px", fontWeight: 600, opacity: 0.6, marginBottom: "10px" }}>最近紀錄</div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                      {records.slice(0,5).map(r => (
+                        <div key={r.id} style={{ background: theme.primaryLight, borderRadius: "14px", padding: "10px 12px", display: "flex", alignItems: "center", gap: "8px", border: `1px solid ${theme.accent}` }}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ color: theme.primaryDark, fontSize: "13px", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.description}</div>
+                            <div style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.4 }}>{r.date}</div>
+                          </div>
+                          <div style={{ color: theme.primaryDark, fontWeight: 700, fontSize: "13px" }}>NT$ {r.amount.toLocaleString()}</div>
+                          <button onClick={() => deleteRecord(r.id)} style={{ color: "#F4A0A0", fontSize: "18px", background: "none", border: "none", cursor: "pointer" }}>×</button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* CALENDAR TAB */}
+            {tab === "calendar" && (
+              <>
+                <div style={{ background: "white", borderRadius: "20px", padding: "16px", border: `1px solid ${theme.accent}` }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "14px" }}>
+                    <button onClick={() => { if(calMonth===0){setCalMonth(11);setCalYear(calYear-1);}else setCalMonth(calMonth-1); setSelectedDay(null); }}
+                      style={{ width: "36px", height: "36px", borderRadius: "12px", background: theme.primaryLight, color: theme.primaryDark, border: "none", cursor: "pointer", fontSize: "18px" }}>‹</button>
+                    <div style={{ color: theme.primaryDark, fontWeight: 600, fontSize: "15px" }}>
+                      {calYear}年 {MONTHS[calMonth]}
+                      <span style={{ color: theme.primary, marginLeft: "8px", fontSize: "13px" }}>NT$ {monthTotal.toLocaleString()}</span>
+                    </div>
+                    <button onClick={() => { if(calMonth===11){setCalMonth(0);setCalYear(calYear+1);}else setCalMonth(calMonth+1); setSelectedDay(null); }}
+                      style={{ width: "36px", height: "36px", borderRadius: "12px", background: theme.primaryLight, color: theme.primaryDark, border: "none", cursor: "pointer", fontSize: "18px" }}>›</button>
+                  </div>
+                  {/* Weekdays */}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", marginBottom: "4px" }}>
+                    {WEEKDAYS.map((d,i) => (
+                      <div key={d} style={{ textAlign: "center", fontSize: "11px", fontWeight: 500, opacity: 0.55, padding: "4px 0", color: i===0?"#E07070":i===6?"#7090C0":theme.primaryDark }}>{d}</div>
+                    ))}
+                  </div>
+                  {/* Days */}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: "4px" }}>
+                    {Array.from({length:firstDay}).map((_,i)=><div key={`e${i}`}/>)}
+                    {Array.from({length:daysInMonth}).map((_,i)=>{
+                      const day = i+1;
+                      const ds = `${calYear}-${String(calMonth+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+                      const amt = dailyTotals[ds];
+                      const isToday = ds === todayStr;
+                      const isSel = selectedDay === day;
+                      const dow = (firstDay+i)%7;
+
+                      // 低飽和莫蘭迪配色燈號
+                      let bgColor = "transparent";
+                      let borderColor = theme.accent;
+                      if (amt >= 2000) { bgColor = "#FFE4E4"; borderColor = "#FCA0A0"; }
+                      else if (amt >= 1000) { bgColor = "#FEF5DC"; borderColor = "#F0C040"; }
+                      else if (amt > 0) { bgColor = "#E4F5EC"; borderColor = "#70C090"; }
+
+                      return (
+                        <button key={day} onClick={() => setSelectedDay(isSel?null:day)}
+                          style={{ borderRadius: "12px", padding: "4px 2px", minHeight: "48px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: bgColor, border: isSel ? `2px solid ${theme.primary}` : `1px solid ${borderColor}`, cursor: "pointer" }}>
+                          <span style={{ fontSize: "12px", fontWeight: isToday?700:500, color: dow===0?"#E07070":dow===6?"#7090C0":theme.primaryDark }}>{day}</span>
+                          {amt ? <span style={{ fontSize: "10px", fontWeight: 600, color: getDayText(amt), marginTop: "2px" }}>
+                            {amt>=1000?`${(amt/1000).toFixed(1)}k`:amt}
+                          </span> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Legend */}
+                <div style={{ background: "white", borderRadius: "16px", padding: "10px 16px", display: "flex", justifyContent: "space-around", border: `1px solid ${theme.accent}` }}>
+                  {[["#FFE4E4","#FCA0A0","2000↑ 柔粉"],["#FEF5DC","#F0C040","1000-2000 奶油黃"],["#E4F5EC","#70C090","1000↓ 薄荷綠"]].map(([bg,tx,label])=>(
+                    <div key={label} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <div style={{ width: "12px", height: "12px", borderRadius: "4px", background: bg, border: `1px solid ${tx}` }}/>
+                      <span style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.6 }}>{label}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Day Details */}
+                {selectedDay && (
+                  <div style={{ background: "white", borderRadius: "20px", padding: "16px", border: `1.5px solid ${theme.primaryMid}` }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                      <span style={{ color: theme.primaryDark, fontSize: "14px", fontWeight: 600 }}>{calMonth+1}月{selectedDay}日 明細</span>
+                      {selectedDayRecords.length > 0 && (
+                        <span style={{ color: theme.primary, fontSize: "13px", fontWeight: 700 }}>
+                          NT$ {selectedDayRecords.reduce((s,r)=>s+r.amount,0).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+
+                    {selectedDayRecords.length === 0 ? (
+                      <div style={{ color: theme.primaryDark, fontSize: "13px", opacity: 0.4, textAlign: "center", padding: "16px 0" }}>無紀錄</div>
+                    ) : (
+                      <>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginBottom: "10px" }}>
+                          {Object.entries(selectedDayByJob).map(([jn, amt]) => (
+                            <div key={jn} style={{ background: theme.primaryLight, borderRadius: "12px", padding: "8px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                              <span style={{ color: theme.primaryDark, fontSize: "13px", fontWeight: 500 }}>{jn}</span>
+                              <span style={{ color: theme.primary, fontWeight: 700, fontSize: "13px" }}>NT$ {amt.toLocaleString()}</span>
+                            </div>
+                          ))}
+                        </div>
+                        <Divider />
+                        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                          {selectedDayRecords.map(r => (
+                            <div key={r.id} style={{ background: "#FAFAFA", borderRadius: "14px", padding: "10px 12px", border: `1px solid ${theme.accent}` }}>
+                              <div style={{ color: theme.primaryDark, fontSize: "12px", opacity: 0.6 }}>{r.description}</div>
+                              <div style={{ color: theme.primaryDark, fontSize: "14px", fontWeight: 700, marginTop: "2px" }}>NT$ {r.amount.toLocaleString()}</div>
+                              <div style={{ display: "flex", gap: "6px", marginTop: "8px" }}>
+                                <button onClick={() => { setEditingRecord(r); setEditForm({ description: r.description, amount: String(r.amount), date: r.date }); }}
+                                  style={{ flex: 1, background: "white", border: `1px solid ${theme.accent}`, color: theme.primaryDark, borderRadius: "8px", padding: "4px 0", fontSize: "12px", cursor: "pointer" }}>編輯</button>
+                                <button onClick={() => { setCopyingRecord(r); setCopyTargetDate(todayStr); }}
+                                  style={{ flex: 1, background: "white", border: `1px solid ${theme.accent}`, color: theme.primaryDark, borderRadius: "8px", padding: "4px 0", fontSize: "12px", cursor: "pointer" }}>複製</button>
+                                <button onClick={() => setConfirmDeleteId(r.id)}
+                                  style={{ flex: 1, background: "#FFF0F0", border: "1px solid #FFCCCC", color: "#E08080", borderRadius: "8px", padding: "4px 0", fontSize: "12px", cursor: "pointer" }}>刪除</button>
+                              </div>
+                              {confirmDeleteId === r.id && (
+                                <div style={{ marginTop: "8px", background: "#FFF5F5", border: "1px solid #FFCCCC", borderRadius: "8px", padding: "6px 10px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                  <span style={{ color: "#A05050", fontSize: "12px" }}>確定刪除？</span>
+                                  <div style={{ display: "flex", gap: "4px" }}>
+                                    <button onClick={() => deleteRecord(r.id)} style={{ background: "#E08080", color: "white", border: "none", borderRadius: "6px", padding: "2px 8px", fontSize: "11px", cursor: "pointer" }}>刪除</button>
+                                    <button onClick={() => setConfirmDeleteId(null)} style={{ background: "white", border: `1px solid ${theme.accent}`, color: theme.primaryDark, borderRadius: "6px", padding: "2px 8px", fontSize: "11px", cursor: "pointer" }}>取消</button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* STATS TAB */}
+            {tab === "stats" && (
+              <>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  {[["累積總薪",`NT$ ${totalEarned.toLocaleString()}`],["工作天數",`${totalDays} 天`],["本月薪資",`NT$ ${monthTotal.toLocaleString()}`],["日均薪資",`NT$ ${totalDays?Math.round(totalEarned/totalDays).toLocaleString():0}`]].map(([label,value])=>(
+                    <div key={label} style={{ background: "white", borderRadius: "20px", padding: "16px", border: `1px solid ${theme.accent}` }}>
+                      <div style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.5, marginBottom: "4px" }}>{label}</div>
+                      <div style={{ color: theme.primaryDark, fontSize: "18px", fontWeight: 700 }}>{value}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {jobStats.length > 0 && (
+                  <div style={{ background: "white", borderRadius: "20px", padding: "16px", border: `1px solid ${theme.accent}` }}>
+                    <div style={{ color: theme.primaryDark, fontSize: "11px", fontWeight: 600, opacity: 0.6, marginBottom: "12px" }}>各工作薪資比例</div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                      {jobStats.map(([name,total])=>(
+                        <div key={name}>
+                          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                            <span style={{ color: theme.primaryDark, fontSize: "13px" }}>{name}</span>
+                            <span style={{ color: theme.primaryDark, fontSize: "13px", fontWeight: 600 }}>NT$ {total.toLocaleString()}</span>
+                          </div>
+                          <div style={{ background: theme.primaryLight, borderRadius: "99px", height: "8px", overflow: "hidden" }}>
+                            <div style={{ width: `${(total/jobStats[0][1])*100}%`, background: theme.primary, height: "100%", borderRadius: "99px" }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* EDIT MODAL */}
+          {editingRecord && (
+            <Modal theme={theme} title="編輯紀錄" onClose={() => setEditingRecord(null)}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                <div>
+                  <div style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.5, marginBottom: "6px" }}>說明</div>
+                  <input type="text" value={editForm.description} onChange={e=>setEditForm(f=>({...f,description:e.target.value}))}
+                    style={{ width: "100%", border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "12px", padding: "10px", fontSize: "14px", outline: "none" }} />
+                </div>
+                <div>
+                  <div style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.5, marginBottom: "6px" }}>金額 (NT$)</div>
+                  <input type="number" value={editForm.amount} onChange={e=>setEditForm(f=>({...f,amount:e.target.value}))}
+                    style={{ width: "100%", border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "12px", padding: "10px", fontSize: "18px", fontWeight: 700, textAlign: "center", outline: "none" }} />
+                </div>
+                <div>
+                  <div style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.5, marginBottom: "6px" }}>日期</div>
+                  <input type="date" value={editForm.date} onChange={e=>setEditForm(f=>({...f,date:e.target.value}))}
+                    style={{ width: "100%", border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "12px", padding: "10px", fontSize: "14px", outline: "none" }} />
+                </div>
+                <div style={{ display: "flex", gap: "8px", marginTop: "4px" }}>
+                  <button onClick={() => setEditingRecord(null)} style={{ flex: 1, background: theme.primaryLight, border: `1px solid ${theme.accent}`, color: theme.primaryDark, borderRadius: "14px", padding: "12px", cursor: "pointer" }}>取消</button>
+                  <button onClick={saveEdit} style={{ flex: 2, background: theme.primary, color: "white", border: "none", borderRadius: "14px", padding: "12px", fontSize: "14px", fontWeight: 600, cursor: "pointer" }}>儲存</button>
+                </div>
+              </div>
+            </Modal>
+          )}
+
+          {/* COPY MODAL */}
+          {copyingRecord && (
+            <Modal theme={theme} title="複製紀錄到其他日期" onClose={() => setCopyingRecord(null)}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                <div style={{ background: theme.primaryLight, borderRadius: "12px", padding: "10px 14px", border: `1px solid ${theme.accent}` }}>
+                  <div style={{ color: theme.primaryDark, fontSize: "12px", opacity: 0.6 }}>{copyingRecord.description}</div>
+                  <div style={{ color: theme.primaryDark, fontSize: "15px", fontWeight: 700 }}>NT$ {copyingRecord.amount.toLocaleString()}</div>
+                </div>
+                <div>
+                  <div style={{ color: theme.primaryDark, fontSize: "11px", opacity: 0.5, marginBottom: "6px" }}>複製到日期</div>
+                  <input type="date" value={copyTargetDate} onChange={e=>setCopyTargetDate(e.target.value)}
+                    style={{ width: "100%", border: `1.5px solid ${theme.primaryMid}`, color: theme.primaryDark, borderRadius: "12px", padding: "10px", fontSize: "14px", outline: "none" }} />
+                </div>
+                <div style={{ display: "flex", gap: "8px", marginTop: "4px" }}>
+                  <button onClick={() => setCopyingRecord(null)} style={{ flex: 1, background: theme.primaryLight, border: `1px solid ${theme.accent}`, color: theme.primaryDark, borderRadius: "14px", padding: "12px", cursor: "pointer" }}>取消</button>
+                  <button onClick={copyRecord} style={{ flex: 2, background: theme.primary, color: "white", border: "none", borderRadius: "14px", padding: "12px", fontSize: "14px", fontWeight: 600, cursor: "pointer" }}>確認複製</button>
+                </div>
+              </div>
+            </Modal>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
